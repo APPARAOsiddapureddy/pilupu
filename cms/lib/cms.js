@@ -4,13 +4,13 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { Core, Oops, route } from '../web/core.js';
+import { Core, Oops, route, ASSET_DIR, ASSET_MAX } from '../web/core.js';
 import { openStore } from './store.js';
 import { openStorage } from './storage.js';
 import { openAuth } from './auth.js';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), WEB = path.join(HERE, 'web');
-const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', woff2: 'font/woff2', mp3: 'audio/mpeg', m4r: 'audio/mp4', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', txt: 'text/plain; charset=utf-8' };
+const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', woff2: 'font/woff2', mp3: 'audio/mpeg', m4r: 'audio/mp4', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8' };
 
 export function create(env = process.env) {
   const online = !!env.VERCEL, dir = path.resolve(env.DATA_DIR || path.join(HERE, 'data')), prefix = 'backups/'; let storage, store, core, auth, saved = 0, paused = '', busy = Promise.resolve(), opening;
@@ -50,6 +50,7 @@ export function create(env = process.env) {
     await step('The CMS can save a file', () => storage.put(key, Buffer.from(text), 'text/plain', { cache: 'no-store' }), 'Check the bucket name, the region and the access policy (aws/iam-policy.json).');
     if (steps[0].ok) {
       await step('Phones can read it', async () => { if (storage.kind === 'disk') return; const r = await fetch(storage.url(key), { cache: 'no-store' }); if (!r.ok) throw new Error(`${storage.url(key)} answered ${r.status}`); if (await r.text() !== text) throw new Error('an old copy came back') }, 'Add aws/bucket-policy.json, or set PUBLIC_FILES_URL to the CloudFront address.');
+      await step('Anyone can open files in assets/', async () => { if (storage.kind === 'disk') return; const k = ASSET_DIR + '/connection-test.txt'; await storage.put(k, Buffer.from(text), 'text/plain', { cache: 'no-store' }); const r = await fetch(storage.url(k), { cache: 'no-store' }); await storage.remove(k); if (!r.ok) throw new Error(`${storage.url(k)} answered ${r.status}`) }, 'Add assets/* to the bucket policy (aws/bucket-policy.json) and to the key\u2019s policy (aws/iam-policy.json).');
       if (storage.kind === 's3') await step('Backups stay private', async () => { await storage.put(prefix + 'privacy-test.txt', Buffer.from('x'), 'text/plain', { cache: 'no-store' }); const r = await fetch(storage.url(prefix + 'privacy-test.txt'), { cache: 'no-store' }); await storage.remove(prefix + 'privacy-test.txt'); if (r.ok) throw new Error('anyone can read the backups folder, which holds the team’s sign-in data') }, 'Only songs/* and catalog/* may be public. Use aws/bucket-policy.json as it is.');
       await step('Backups work', async () => { if (storage.kind === 'disk') return; await store.write(() => core.log_('CMS', 'Tested the storage')); await backup() }, 'Start the CMS again. It looks for its old backup first, then makes new ones.');
       await storage.remove(key).catch(() => {}); setTimeout(() => storage.remove('catalog/browser-test.txt').catch(() => {}), 60000).unref();
@@ -72,7 +73,7 @@ export function create(env = process.env) {
       if (p === '/v1/requests' && req.method === 'GET') { const ids = (u.searchParams.get('ids') || '').split(','); await ready(); return send(200, await store.read(() => core.myRequests(ids))) }
       if (p === '/health') return send(200, { ok: true, storage: storage.kind });
       if (p.startsWith('/upload/') && storage.kind === 'disk' && req.method === 'PUT') return send(await storage.receive(p.slice(8), u.searchParams, req) ? 200 : 403, {});
-      if (p.startsWith('/files/') && storage.kind === 'disk') { if (!/^\/files\/(songs|catalog)\//.test(p)) return send(404, {}); return file(req, res, storage.path(p.slice(7))) }
+      if (p.startsWith('/files/') && storage.kind === 'disk') { if (!/^\/files\/(songs|catalog|assets)\//.test(p)) return send(404, {}); return file(req, res, storage.path(p.slice(7))) }
 
       if (p.startsWith('/api/')) {
         const bearer = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1], token = bearer || /(?:^|; )pilupu=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1], cookie = (t, age) => ({ 'Set-Cookie': `pilupu=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${https ? '; Secure' : ''}` });
@@ -88,6 +89,15 @@ export function create(env = process.env) {
           case 'POST /api/storage/test': owner(); return send(200, { steps: await testStorage(), ...(storage.kind !== 'none' && { link: await storage.uploadLink('catalog/browser-test.txt', 'text/plain') }) });
           case 'POST /api/upload': { editor(); const key = core.fileKey(body.song, body.purpose || 'play', body.type); return send(200, { key, ...(await storage.uploadLink(key, body.type)) }) }
           case 'POST /api/uploaded': { editor(); const bytes = await storage.size(body.key); if (!bytes) throw new Oops('The file did not arrive. Try again.'); if (body.bytes && bytes !== body.bytes) throw new Oops('Only part of the file arrived. Try again.'); return send(200, await store.write(() => core.attach(body.song, body.purpose || 'play', { ...body, bytes }, who.email))) }
+          /* assets: any picture or file for the app, in one public folder. The browser sends the file straight to S3 with a one-hour signed link. */
+          case 'GET /api/assets': return send(200, { folder: ASSET_DIR, max: ASSET_MAX, base: storage.base, items: await store.read(() => core.listAssets()).then(a => a.map(x => ({ ...x, url: storage.url(x.key) }))) });
+          case 'POST /api/assets/upload': { editor(); const bytes = +body.bytes, key = core.assetKey(body.name, body.type, bytes); return send(200, { key, url_public: storage.url(key), ...(await storage.uploadLink(key, body.type)) }) }
+          case 'POST /api/assets/uploaded': {
+            editor(); core.assetId(body.key); const bytes = await storage.size(body.key); if (!bytes) throw new Oops('The file did not arrive. Try again.');
+            if (bytes > ASSET_MAX) { await storage.remove(body.key).catch(() => {}); throw new Oops(`A file can be at most ${ASSET_MAX / 1e6} MB.`) } if (body.bytes && bytes !== +body.bytes) throw new Oops('Only part of the file arrived. Try again.');
+            const a = await store.write(() => core.addAsset({ ...body, bytes }, who.email)); return send(200, { ...a, url: storage.url(a.key) });
+          }
+          case 'POST /api/assets/delete': { editor(); const a = await store.write(() => core.removeAsset(String(body.id || ''), who.email)); await storage.remove(a.key).catch(e => console.error('Could not delete', a.key, e.message)); return send(200, { id: a.id }) }
           case 'POST /api/publish': editor(); return send(200, await publish(who.email));
           case 'GET /api/export': return send(200, Buffer.from('\ufeff' + csv(core)), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="pilupu-names.csv"' });
         }
