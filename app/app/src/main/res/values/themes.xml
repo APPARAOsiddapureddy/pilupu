@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="yellow">#FFC81E</color>
+    <color name="red">#C4123F</color>
+    <color name="window">#FFC81E</color>
+    <style name="Theme.Pilupu" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+        <item name="android:colorAccent">@color/red</item>
+        <item name="android:colorPrimary">@color/red</item>
+    </style>
+</resources>
