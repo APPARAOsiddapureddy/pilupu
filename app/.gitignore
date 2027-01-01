@@ -1,0 +1,10 @@
+# The key every update is signed with. Keep it private and backed up, never here.
+signing/
+*.jks
+*.keystore
+local.properties
+.gradle
+.kotlin
+build/
+# Copied in by build.sh
+app/src/main/assets/
