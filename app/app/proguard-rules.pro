@@ -1,0 +1,1 @@
+-keepclassmembers class com.pilupu.app.Bridge { @android.webkit.JavascriptInterface <methods>; }
