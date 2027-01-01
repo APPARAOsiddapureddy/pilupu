@@ -19,11 +19,13 @@ export async function openStorage(env, dataDir, secret) {
   const code = env.S3_CODE ? readCode(env.S3_CODE) : null; if (env.S3_CODE && !code) throw new Oops('S3_CODE is not the whole line. Copy it again, from PILUPU1- to its end.', 503);
   if (code || env.S3_BUCKET) {
     const { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } = await import('@aws-sdk/client-s3'), { getSignedUrl } = await import('@aws-sdk/s3-request-presigner');
-    const Bucket = code?.bucket || env.S3_BUCKET, region = code?.region || env.AWS_REGION || 'ap-south-1', endpoint = env.S3_ENDPOINT || undefined;
+    // S3_* names come first. On Vercel, Neon adds AWS_* values for its own storage (and AWS_ENDPOINT_URL_S3 with them): those keys cannot open our bucket.
+    const own = !env.AWS_ENDPOINT_URL_S3, id = env.S3_ACCESS_KEY_ID || own && env.AWS_ACCESS_KEY_ID, key = env.S3_SECRET_ACCESS_KEY || own && env.AWS_SECRET_ACCESS_KEY;
+    const Bucket = code?.bucket || env.S3_BUCKET, region = code?.region || env.S3_REGION || own && env.AWS_REGION || 'ap-south-1', endpoint = env.S3_ENDPOINT || undefined;
     // Only the keys given to the CMS, never ~/.aws or a profile: on a shared computer those may belong to another (office) account.
     // A local S3-compatible test server (S3_ENDPOINT) may still use the library's own lookup.
-    const credentials = code ? { accessKeyId: code.id, secretAccessKey: code.key } : env.AWS_ACCESS_KEY_ID && env.AWS_SECRET_ACCESS_KEY ? { accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY } : null;
-    if (!credentials && !endpoint) throw new Oops('S3_BUCKET is set, but AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are not. Add both to .env: the CMS never borrows keys from ~/.aws.', 503);
+    const credentials = code ? { accessKeyId: code.id, secretAccessKey: code.key } : id && key ? { accessKeyId: id, secretAccessKey: key } : null;
+    if (!credentials && !endpoint) throw new Oops(`S3_BUCKET is set, but S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are not. Add both ${env.VERCEL ? 'in Vercel and deploy again' : 'to .env: the CMS never borrows keys from ~/.aws'}.`, 503);
     // WHEN_REQUIRED: otherwise the upload links carry an empty-file checksum and S3 refuses every browser upload.
     // The address is always given: otherwise the library follows AWS_ENDPOINT_URL_S3, which Neon sets on Vercel for its own storage.
     const s3 = new S3Client({ region, endpoint: endpoint || `https://s3.${region}.amazonaws.com`, ...(credentials && { credentials }), forcePathStyle: !!endpoint, requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED' });
