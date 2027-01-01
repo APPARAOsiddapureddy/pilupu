@@ -112,7 +112,7 @@ let job = null;
 async function upload() {
   const pick = h('input', { type: 'file', id: 'pick', multiple: true, accept: 'audio/*', hidden: true, onchange: () => start([...pick.files]) }), folder = h('input', { type: 'file', id: 'pick-dir', webkitdirectory: true, multiple: true, hidden: true, onchange: () => start([...folder.files]) });
   const drop = h('div', { class: 'drop', ondragover: e => { e.preventDefault(); drop.classList.add('over') }, ondragleave: () => drop.classList.remove('over'), ondrop: e => { e.preventDefault(); drop.classList.remove('over'); run(async () => start(await dropped(e.dataTransfer))) } }, h('h2', {}, 'Drop the songs or the whole folder here'), h('p', {}, 'The file name decides the name and version, such as “NR TE 001 Lakshmi Garu A.mp3” or “Sumant A.mp3”.'), h('div', { class: 'row' }, btn('Choose the folder', () => folder.click(), 'dk'), btn('Choose files', () => pick.click(), 'dk')), pick, folder);
-  const out = h('div', { id: 'job' }); put(h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Upload songs'), h('p', {}, `${num(S.sum.uploaded)} of ${num(S.sum.songs)} songs are uploaded. If it stops, drop the same folder again: finished songs are skipped.`))), preview && h('p', { class: 'warn' }, 'This is the preview: files you drop here play, but are gone when you close the page.'), S.storage.kind === 'disk' && !preview && h('p', { class: 'warn' }, 'S3 is not connected yet, so songs go to this computer’s own disk. Connect S3 first, then upload.'), S.storage.kind === 'none' ? h('p', { class: 'warn' }, 'S3 is not connected yet, so songs cannot be uploaded. Names, requests and settings already work.') : drop, out); if (job) show();
+  const out = h('div', { id: 'job' }); put(h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Upload songs'), h('p', {}, `${num(S.sum.uploaded)} of ${num(S.sum.songs)} songs are uploaded. If it stops, drop the same folder again: finished songs are skipped.`))), preview && h('p', { class: 'warn' }, 'This is the preview: files you drop here play, but are gone when you close the page.'), S.storage.kind === 'disk' && !preview && h('p', { class: 'warn' }, 'S3 is not connected yet, so songs go to this computer’s own disk. Connect S3 first, then upload.'), S.storage.kind === 'none' ? h('p', { class: 'warn' }, 'S3 is not connected yet, so songs cannot be uploaded. Names, requests and settings already work.') : drop, out, !preview && S.storage.kind !== 'none' && assets()); if (job) show();
   async function dropped(dt) { const got = [], items = [...dt.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean), walk = async e => { if (e.isFile) got.push(await new Promise((a, b) => e.file(a, b))); else { const r = e.createReader(); for (;;) { const c = await new Promise((a, b) => r.readEntries(a, b)); if (!c.length) break; for (const x of c) await walk(x) } } }; const files = [...dt.files]; if (!items.length) return files; for (const i of items) if (!/^_/.test(i.name)) await walk(i); return got }
   async function start(files) {
     if (job && !job.done) return toast('An upload is already running.', 1); files = files.filter(f => /\.(mp3|wav|m4a|ogg)$/i.test(f.name) && !/\/_/.test(f.webkitRelativePath || '')); if (!files.length) return toast('No song files found there.', 1);
@@ -125,6 +125,44 @@ async function upload() {
     o.replaceChildren(h('div', { class: 'sec', style: 'margin-top:22px' }, h('h2', {}, J.done ? J.stop ? 'Stopped' : 'Finished' : `Uploading ${num(n)} of ${num(J.total)}`), h('div', { class: 'prog' }, h('i', { style: `width:${J.total ? n / J.total * 100 : 0}%` })), h('p', {}, `${num(J.ok)} uploaded, ${num(J.skipped)} already there, ${num(J.bad.length)} failed` + (!J.done && left ? `, about ${left} min left` : '')), !J.done && btn('Stop', () => { J.stop = true }, 'alt'), J.done && J.bad.length ? btn('Try the failed ones again', () => start(J.bad.map(x => x[0]))) : null),
       J.bad.length ? h('div', { class: 'sec' }, h('h2', {}, 'Failed'), J.bad.slice(0, 20).map(([f, e]) => h('p', { class: 'small' }, `${f.name}: ${e}`))) : '', J.lost.length ? h('div', { class: 'sec' }, h('h2', {}, J.lost.length === 1 ? '1 file matches no name' : `${num(J.lost.length)} files match no name`), h('p', {}, 'Add the name first, or rename the file, then drop it again.'), J.lost.slice(0, 40).map(f => h('p', { class: 'small' }, f.name))) : '');
   }
+}
+
+/* ---------- assets: pictures and other files for the app, one public folder ---------- */
+const ASSET_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/avif,audio/mpeg,audio/wav,audio/mp4,audio/ogg,video/mp4,video/webm,application/pdf';
+const assetType = f => f.type || ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf' })[f.name.split('.').pop().toLowerCase()] || '';
+let ajob = null;
+function assets() {
+  const list = h('div', {}, h('p', { class: 'small' }, 'Loading…')), prog = h('div', {}), pick = h('input', { type: 'file', multiple: true, accept: ASSET_ACCEPT, hidden: true, onchange: () => { start([...pick.files]); pick.value = '' } });
+  const drop = h('div', { class: 'drop mini', ondragover: e => { e.preventDefault(); drop.classList.add('over') }, ondragleave: () => drop.classList.remove('over'), ondrop: e => { e.preventDefault(); drop.classList.remove('over'); start([...e.dataTransfer.files]) } }, h('h2', {}, 'Drop pictures or other files here'), h('p', {}, 'Pictures, sounds, mp4 or webm videos and PDFs, up to 50 MB each. Each file gets a public link that anyone can open.'), btn('Choose files', () => pick.click(), 'dk'), pick);
+  const abs = u => new URL(u, location.href).href;
+  async function load() {
+    const r = await api('GET', 'assets');
+    list.replaceChildren(r.items.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'File'), h('th', {}, 'Size'), h('th', {}, 'Uploaded'), h('th', {}, ''))), h('tbody', {}, r.items.map(a => h('tr', {},
+      h('td', {}, /^image\//.test(a.type) ? h('img', { class: 'thumb', src: a.url, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb' }, (a.key.split('.').pop() || '').toUpperCase())),
+      h('td', {}, h('b', {}, a.name || a.id), h('div', { class: 'small' }, a.key)), h('td', {}, mb(a.bytes)), h('td', { class: 'small' }, when(a.at), h('div', {}, a.by)),
+      h('td', {}, h('div', { class: 'row' }, btn('Copy link', () => run(async () => { await navigator.clipboard.writeText(abs(a.url)); toast('Link copied.') }), 'alt'), h('a', { class: 'btn alt', href: a.url, target: '_blank', rel: 'noopener' }, 'Open'),
+        btn('Delete', () => dialog(`Delete ${a.name || a.id}?`, h('p', {}, 'The file is removed from S3. Anything that uses its link stops showing it.'), 'Delete', async () => { await api('POST', 'assets/delete', { id: a.id }); toast('Deleted.'); load() }), 'alt'))))))) : h('p', { class: 'small' }, `Nothing in ${r.folder}/ yet.`));
+  }
+  async function send(f) {
+    const type = assetType(f); if (!type) throw new Error('this file type cannot be uploaded');
+    const l = await api('POST', 'assets/upload', { name: f.name, type, bytes: f.size }); let r;
+    for (let i = 0; ; i++) try { r = await fetch(l.url, { method: l.method, headers: l.headers, body: f }); if (r.ok || r.status < 500) break; throw 0 } catch { if (i > 2) throw new Error('the storage did not take the file. Test the connection on the Storage page.'); await new Promise(x => setTimeout(x, 1000 * 2 ** i)) }
+    if (!r.ok) throw new Error(`the storage refused the file (${r.status}). Test the connection on the Storage page.`);
+    return api('POST', 'assets/uploaded', { key: l.key, name: f.name, type, bytes: f.size });
+  }
+  async function start(files) {
+    if (ajob && !ajob.done) return toast('An upload is already running.', 1); files = files.filter(f => f.size || f.type); if (!files.length) return toast('No files there. Folders cannot be dropped here; choose the files.', 1);
+    const J = ajob = { total: files.length, ok: 0, bad: [], done: false }, q = [...files]; show();
+    const work = async () => { for (let f; (f = q.shift());) { try { await send(f); J.ok++ } catch (e) { J.bad.push([f, e.message]) } show() } };
+    await Promise.all(Array.from({ length: 4 }, work)); J.done = true; show(); if (J.ok) toast(`${num(J.ok)} ${J.ok === 1 ? 'file' : 'files'} uploaded.`); load().catch(e => toast(e.message, 1));
+  }
+  function show() {
+    const J = ajob; if (!J) return prog.replaceChildren(); const n = J.ok + J.bad.length;
+    prog.replaceChildren(h('div', { class: 'prog' }, h('i', { style: `width:${n / J.total * 100}%` })), h('p', {}, J.done ? `Finished: ${num(J.ok)} uploaded, ${num(J.bad.length)} failed` : `Uploading ${num(n)} of ${num(J.total)}`),
+      J.done && J.bad.length ? btn('Try the failed ones again', () => start(J.bad.map(x => x[0]))) : null, J.bad.slice(0, 20).map(([f, e]) => h('p', { class: 'small' }, `${f.name}: ${e}`)));
+  }
+  load().catch(e => list.replaceChildren(h('p', { class: 'warn' }, e.message))); if (ajob) show();
+  return h('div', { class: 'sec', style: 'margin-top:28px' }, h('h2', {}, 'Assets'), h('p', { class: 'small', style: 'margin-bottom:12px' }, S.storage.kind === 'disk' ? 'S3 is not connected yet, so these files stay on this computer.' : 'They go to the assets/ folder of the S3 bucket.'), drop, prog, list);
 }
 
 /* ---------- listening ---------- */

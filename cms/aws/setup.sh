@@ -19,12 +19,12 @@ else
 fi
 echo "$B in $R"
 
-say "2 of 5  Rules: phones can read songs and the list, nothing else"
+say "2 of 5  Rules: phones can read songs, the list and assets, nothing else"
 aws s3api put-bucket-versioning --bucket "$B" --region "$R" --versioning-configuration Status=Enabled || stop "Could not turn on versioning."
 aws s3api put-bucket-lifecycle-configuration --bucket "$B" --region "$R" --lifecycle-configuration '{"Rules":[{"ID":"old-copies","Status":"Enabled","Filter":{"Prefix":""},"NoncurrentVersionExpiration":{"NoncurrentDays":30},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":7}}]}' >/dev/null || stop "Could not set the clean-up rule."
 aws s3api put-public-access-block --bucket "$B" --region "$R" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=false,RestrictPublicBuckets=false || stop "Could not set public access."
 cat > "$T/policy.json" <<X
-{"Version":"2012-10-17","Statement":[{"Sid":"PhonesReadSongsAndCatalog","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":["arn:aws:s3:::$B/songs/*","arn:aws:s3:::$B/catalog/*"]}]}
+{"Version":"2012-10-17","Statement":[{"Sid":"PhonesReadSongsCatalogAndAssets","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":["arn:aws:s3:::$B/songs/*","arn:aws:s3:::$B/catalog/*","arn:aws:s3:::$B/assets/*"]}]}
 X
 N=0; until aws s3api put-bucket-policy --bucket "$B" --region "$R" --policy "file://$T/policy.json" 2>"$T/e"; do
   N=$((N+1)); [ $N -ge 5 ] && stop "This AWS account does not allow public files. In S3, open 'Block Public Access settings for this account', turn off the last two boxes, then paste this again. AWS said: $(cat "$T/e")"; sleep 4
@@ -38,7 +38,7 @@ echo done
 say "3 of 5  A key that can only use this bucket"
 aws iam get-user --user-name $USER_NAME >/dev/null 2>&1 || aws iam create-user --user-name $USER_NAME >/dev/null || stop "Could not make the CMS user."
 cat > "$T/iam.json" <<X
-{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:PutObject","s3:GetObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::$B/songs/*","arn:aws:s3:::$B/catalog/*","arn:aws:s3:::$B/backups/*"]},{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::$B"}]}
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:PutObject","s3:GetObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::$B/songs/*","arn:aws:s3:::$B/catalog/*","arn:aws:s3:::$B/assets/*","arn:aws:s3:::$B/backups/*"]},{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::$B"}]}
 X
 aws iam put-user-policy --user-name $USER_NAME --policy-name pilupu-bucket --policy-document "file://$T/iam.json" || stop "Could not set what the CMS user may do."
 K=$(aws iam list-access-keys --user-name $USER_NAME --query 'length(AccessKeyMetadata)' --output text)

@@ -3,7 +3,9 @@
 import { SCHEMA, FILES, LISTS, APP, MESSAGES } from './schema.js';
 
 export class Oops extends Error { constructor(m, code = 400) { super(m); this.code = code } }
-export const KINDS = ['names', 'songs', 'requests', 'lists', 'fields', 'settings', 'users', 'log', 'meta'];
+export const KINDS = ['names', 'songs', 'requests', 'lists', 'fields', 'settings', 'users', 'log', 'meta', 'assets'];
+/** Pictures and other files for the app. They all go in one public folder; each type maps to the ending its file gets. */
+export const ASSET_DIR = 'assets', ASSET_MAX = 50e6, ASSET_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'video/mp4': 'mp4', 'video/webm': 'webm', 'application/pdf': 'pdf' };
 const HOUR = 36e5;
 
 /* ---------- comparing names: the app uses the same rules ---------- */
@@ -155,6 +157,20 @@ export class Core {
     if (purpose === 'play') { if (sec) n.seconds = sec; if (!first) { n.name_ok = 'no_check'; n.checked_by = n.checked_at = '' } if (s.status === 'draft') n.status = 'check' }
     this.#put('songs', song_id, n); this.log_(who, `Uploaded ${this.names.get(s.name_id).name} version ${s.version}`, s.name_id); return n;
   }
+  /** A new address in the assets folder for every upload, so a file is never overwritten and phones can keep it forever. */
+  assetKey(name, type, bytes) {
+    const ext = ASSET_TYPES[type]; if (!ext) throw new Oops('This file type cannot be uploaded. Use a picture, a sound, an mp4 or webm video, or a PDF.');
+    if (!(bytes > 0)) throw new Oops('This file is empty.'); if (bytes > ASSET_MAX) throw new Oops(`A file can be at most ${ASSET_MAX / 1e6} MB.`);
+    const base = String(name || '').replace(/\.[^.]*$/, '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'file';
+    return `${ASSET_DIR}/${this.now().toString(36)}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}-${base}.${ext}`;
+  }
+  assetId(key) { const m = new RegExp(`^${ASSET_DIR}/([a-z0-9]+-[a-z0-9]{6}-[a-z0-9-]+\\.[a-z0-9]+)$`).exec(String(key || '')); if (!m) throw new Oops('This is not a file of the assets folder.'); return m[1] }
+  addAsset(info, who) {
+    const id = this.assetId(info.key), type = Object.keys(ASSET_TYPES).includes(info.type) ? info.type : '', t = this.now();
+    const a = { id, key: info.key, name: String(info.name || '').slice(0, 200), type, bytes: info.bytes, at: t, by: who }; this.#put('assets', id, a); this.log_(who, `Uploaded the file ${a.name || id}`); return a;
+  }
+  listAssets() { return [...this.assets.values()].sort((a, b) => b.at - a.at) }
+  removeAsset(id, who) { const a = this.assets.get(id); if (!a) throw new Oops('This file does not exist.', 404); this.assets.delete(id); this.persist('assets', id, null); this.log_(who, `Deleted the file ${a.name || id}`); return a }
   /** The next song a person should listen to. */
   toCheck(skip = []) { const no = new Set(skip); let left = 0, next = null; for (const n of this.listNames({ size: 1e6 }).rows) for (const x of n.songs) if (x.play && x.name_ok === 'no_check') { left++; if (!next && !no.has(x.id)) next = this.songs.get(x.id) } return { left, song: next, name: next && this.names.get(next.name_id) } }
 

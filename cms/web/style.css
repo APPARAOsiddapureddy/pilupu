@@ -51,3 +51,4 @@ dialog{border:0;border-radius:20px;padding:24px;width:min(640px,calc(100vw - 28p
 .btn.dk{background:var(--deep);color:#fff}
 .name .te{line-height:1.5;padding-top:.18em}.listen .te{line-height:1.5;padding-top:.12em}#pub{margin-left:auto}
 main:focus-visible{outline:none}
+.drop.mini{padding:28px 20px}.thumb{display:grid;place-items:center;width:56px;height:56px;object-fit:cover;border-radius:10px;background:var(--soft);font-size:12px;font-weight:700;color:var(--mute)}

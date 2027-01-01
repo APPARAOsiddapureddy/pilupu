@@ -15,7 +15,7 @@ async function ask(q, hidden) {
   return new Promise((ok, no) => { rl.on('SIGINT', () => { rl.close(); process.stdout.write('\n'); process.exit(130) }); rl.on('close', () => no(new Error('Closed.'))); const lines = q.split('\n'), last = lines.pop() + ' '; if (lines.length) process.stdout.write(lines.join('\n') + '\n'); const done = a => { ok(a.trim()); rl.close(); if (hidden) process.stdout.write('\n') }; if (hidden) { process.stdout.write(last); rl.asked = true; rl.question('', done) } else rl.question(last, done) });
 }
 async function works(c) {
-  const env = { S3_BUCKET: c.bucket, AWS_REGION: c.region, S3_ENDPOINT: process.env.S3_ENDPOINT }; process.env.AWS_ACCESS_KEY_ID = c.id; process.env.AWS_SECRET_ACCESS_KEY = c.key; delete process.env.AWS_SESSION_TOKEN;
+  const env = { S3_BUCKET: c.bucket, AWS_REGION: c.region, S3_ENDPOINT: process.env.S3_ENDPOINT, AWS_ACCESS_KEY_ID: c.id, AWS_SECRET_ACCESS_KEY: c.key };
   const s = await openStorage(env, HERE, 'x'), k = 'catalog/first-start.txt'; await s.put(k, Buffer.from('ok'), 'text/plain', { cache: 'no-store' }); const r = await fetch(s.url(k)); await s.remove(k); if (!r.ok) throw new Error(`phones cannot read the bucket (${r.status})`);
 }
 

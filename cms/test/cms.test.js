@@ -110,3 +110,27 @@ test('songs go to our bucket, even when Neon adds its own storage settings on Ve
   const { openStorage } = await import('../lib/storage.js'), code = 'PILUPU1-' + Buffer.from(['pilupu-songs-1', 'ap-south-1', 'A'.repeat(20), 's'.repeat(40)].join('\n')).toString('base64'), s = await openStorage({ VERCEL: '1', S3_CODE: code }, '', ''), link = await s.uploadLink('songs/a.mp3', 'audio/mpeg');
   assert.match(JSON.stringify(link), /https:\/\/pilupu-songs-1\.s3\.ap-south-1\.amazonaws\.com\/songs\/a\.mp3/); assert.equal(s.base, 'https://pilupu-songs-1.s3.ap-south-1.amazonaws.com');
 });
+
+test('assets: one public folder, signed upload links, nothing overwritten', async t => {
+  const s = await start({ ...base, ...await home(dir()) }), api = await client(s.port); t.after(() => s.close());
+  const put = async (name, type, bytes) => { const l = await api('POST', 'assets/upload', { name, type, bytes }); assert.match(l.key, /^assets\/[a-z0-9]+-[a-z0-9]{6}-[a-z0-9-]+\.[a-z0-9]+$/); const u = l.url.startsWith('http') ? l.url : `http://127.0.0.1:${s.port}${l.url}`, r = await fetch(u, { method: 'PUT', headers: l.headers, body: Buffer.alloc(bytes, 1) }); assert.equal(r.status, 200); return [l, await api('POST', 'assets/uploaded', { key: l.key, name, type, bytes })] };
+  const [l1, a1] = await put('Home Banner (1).PNG', 'image/png', 3000), [, a2] = await put('Home Banner (1).PNG', 'image/png', 4000);
+  assert.ok(a1.key.endsWith('-home-banner-1.png')); assert.notEqual(a1.key, a2.key); assert.equal(a1.bytes, 3000);
+  const got = await api('GET', 'assets'); assert.equal(got.folder, 'assets'); assert.deepEqual(got.items.map(x => x.id), [a2.id, a1.id]);
+  const f = await fetch(`http://127.0.0.1:${s.port}` + (got.items[1].url.startsWith('http') ? new URL(got.items[1].url).pathname : got.items[1].url)); if (!S3) { assert.equal(f.status, 200); assert.equal((await f.arrayBuffer()).byteLength, 3000) }
+  // refused: wrong type, too big, empty, a key outside the folder, a file that never arrived, a size that does not match
+  await api('POST', 'assets/upload', { name: 'x.html', type: 'text/html', bytes: 10 }, 400); await api('POST', 'assets/upload', { name: 'x.svg', type: 'image/svg+xml', bytes: 10 }, 400);
+  await api('POST', 'assets/upload', { name: 'big.mp4', type: 'video/mp4', bytes: 60e6 }, 400); await api('POST', 'assets/upload', { name: 'e.png', type: 'image/png', bytes: 0 }, 400);
+  await api('POST', 'assets/uploaded', { key: 'songs/S00001/play-1-x.mp3', bytes: 1 }, 400); await api('POST', 'assets/uploaded', { key: 'assets/../backups/latest.json.gz' }, 400);
+  const l3 = await api('POST', 'assets/upload', { name: 'never.png', type: 'image/png', bytes: 10 }); await api('POST', 'assets/uploaded', { key: l3.key, bytes: 10 }, 400);
+  await api('POST', 'assets/uploaded', { key: l1.key, name: 'x', type: 'image/png', bytes: 999 }, 400);
+  // delete removes the record and the file
+  await api('POST', 'assets/delete', { id: a1.id }); assert.deepEqual((await api('GET', 'assets')).items.map(x => x.id), [a2.id]); assert.equal(await s.storage.size(a1.key), null); await api('POST', 'assets/delete', { id: a1.id }, 404);
+});
+
+test('S3 never borrows keys from ~/.aws', async () => {
+  const { openStorage } = await import('../lib/storage.js');
+  await assert.rejects(openStorage({ S3_BUCKET: 'my-bucket', AWS_REGION: 'ap-south-1' }, dir(), 'x'), /never borrows keys/);
+  const s = await openStorage({ S3_BUCKET: 'my-bucket', AWS_REGION: 'ap-south-1', AWS_ACCESS_KEY_ID: 'AKIAEXAMPLEEXAMPLE12', AWS_SECRET_ACCESS_KEY: 'x'.repeat(40) }, dir(), 'x'); assert.equal(s.kind, 's3');
+  const l = await s.uploadLink('assets/abc-123456-x.png', 'image/png'); assert.match(l.url, /^https:\/\/my-bucket\.s3\.ap-south-1\.amazonaws\.com\/assets\/abc-123456-x\.png\?.*X-Amz-Credential=AKIAEXAMPLEEXAMPLE12.*X-Amz-Expires=3600/); assert.match(l.url, /X-Amz-SignedHeaders=content-type%3Bhost|X-Amz-SignedHeaders=content-type;host/);
+});
