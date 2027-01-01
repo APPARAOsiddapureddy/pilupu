@@ -24,7 +24,7 @@ The app never reads the CMS database. It reads one list file and the songs from 
 Songs need S3. Without it, names, requests and settings already work.
 
 1. Open AWS CloudShell, paste `aws/setup.sh` and run it. It makes a private-by-default bucket in Mumbai, lets phones read only `songs/` and `catalog/`, allows uploads from `*.vercel.app` and http://localhost:8080, makes a key that can only use this bucket, tests all of it, and prints one line that starts with `PILUPU1-`.
-2. Add that line in Vercel as `S3_CODE` and deploy again. It works like a password.
+2. Add that line in Vercel as `S3_CODE` and deploy again. It works like a password. For a bucket made by hand, add `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` instead. Do not use the `AWS_...` names on Vercel: Neon fills those with keys for its own storage.
 3. In the CMS, **Storage > Test the connection**. Every line must be green.
 4. **Upload:** drop the whole `Name Ringtones` folder (3,000 files, 2.8 GB). If it stops, drop it again; finished songs are skipped. The page removes the hidden tags inside each file, which contain the Suno project code.
 5. **Publish to app.** The address under **Storage > What the app reads** is what the app needs.
