@@ -1,0 +1,53 @@
+@font-face{font-family:"Anek Telugu";font-weight:100 800;src:url(fonts/anek-telugu-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Anek Telugu";font-weight:100 800;src:url(fonts/anek-telugu-telugu-wght-normal.woff2) format("woff2");unicode-range:U+0951-0952,U+0964-0965,U+0C00-0C7F,U+200C-200D,U+25CC}
+@font-face{font-family:"Baloo Tammudu 2";font-weight:800;src:url(fonts/baloo-tammudu-2-latin-800-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Baloo Tammudu 2";font-weight:800;src:url(fonts/baloo-tammudu-2-telugu-800-normal.woff2) format("woff2");unicode-range:U+0951-0952,U+0964-0965,U+0C00-0C7F,U+200C-200D,U+25CC}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#24060f);--ink:light-dark(#36071a,#fff1dc);--mute:light-dark(#7a5564,#d3aebb);--soft:light-dark(#fff4d1,#43122a);--line:light-dark(#36071a24,#fff1dc2b);--red:light-dark(#c4123f,#ff6287);--redbg:#c4123f;--yel:#ffc81e;--deep:#36071a;--ok:light-dark(#177245,#6fdca4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Anek Telugu","Noto Sans Telugu",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,.logo,.te{font-family:"Baloo Tammudu 2","Anek Telugu","Noto Sans Telugu",sans-serif;font-weight:800}
+h1{font-size:34px;line-height:1.25;padding-top:4px}h2{font-size:21px;line-height:1.3;font-weight:700}h3{font-size:17px;font-weight:700}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}a{color:var(--red)}
+#top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:8px clamp(14px,2.5vw,32px);background:var(--deep);color:#fff}
+.logo{font-size:25px;line-height:1.1;padding-top:7px;color:var(--yel)}.logo span{color:#fff}
+#nav{display:flex;gap:2px;overflow-x:auto;flex:1;scrollbar-width:none}#nav a{flex:none;color:#fff;text-decoration:none;font-weight:600;padding:12px 12px 6px;border-radius:9px;min-height:44px}#nav a[aria-current]{background:var(--yel);color:var(--deep)}#nav i{font-style:normal;background:var(--redbg);color:#fff;border-radius:9px;padding:3px 7px 0;font-size:13px;margin-left:5px}
+main{padding:22px clamp(14px,2.5vw,32px) 90px;max-width:1500px;margin:auto;outline:none}.load{padding:60px 0;text-align:center;font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:11px 16px 6px;border-radius:11px;font-weight:700;line-height:1.3;background:var(--redbg);color:#fff;text-decoration:none}.btn.alt{background:var(--soft);color:var(--ink)}.btn.yel{background:var(--yel);color:var(--deep)}.btn:disabled{opacity:.5;cursor:default}
+.head{display:flex;align-items:flex-end;gap:12px 18px;flex-wrap:wrap;margin-bottom:16px}.head>div:first-child{flex:1 1 260px}.small{font-size:14px;color:var(--mute)}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input:not([type=checkbox]):not([type=file]),select,textarea{width:100%;min-height:46px;padding:11px 12px 6px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg)}textarea{min-height:96px;line-height:1.55;padding-top:10px}select{padding-right:8px}input[type=checkbox]{width:22px;height:22px;accent-color:var(--redbg);flex:none}
+/* where things stand */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border-radius:16px;overflow:hidden;margin-bottom:20px;background:var(--yel);color:var(--deep)}.facts button,.facts div{padding:14px 18px 10px;text-align:left;border-right:1px solid #36071a26}.facts b{display:block;font:800 34px/1.1 "Baloo Tammudu 2",sans-serif;padding-top:6px}.facts span{font-weight:600;font-size:15px}.facts button:hover{background:#ffd75c}
+.find{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:14px;color:var(--mute);font-weight:600;padding:6px 10px}td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:middle}tbody tr:hover{background:var(--soft)}
+td .te{font-size:21px;line-height:1.6;display:block}.nm{color:inherit;text-decoration:none;display:block;font-weight:600;line-height:1.35}.nm:hover{color:var(--red)}
+.tag{display:inline-block;padding:4px 9px 0;border-radius:7px;font-size:14px;font-weight:700;background:var(--soft);white-space:nowrap}.tag.live{background:var(--ok);color:var(--bg)}.tag.bad{background:var(--redbg);color:#fff}.tag.dot{background:none;border:1.5px dashed var(--mute);color:var(--mute)}
+.ver{display:inline-flex;align-items:center;gap:6px;margin:2px 8px 2px 0;font-weight:700}.pb{width:40px;height:40px;border-radius:20px;background:var(--redbg);color:#fff;display:inline-grid;place-items:center;flex:none}.pb.none{background:none;border:1.5px dashed var(--mute);color:var(--mute);cursor:default}.pb svg{width:18px;height:18px;fill:currentColor}.ok{color:var(--ok)}.no{color:var(--red)}
+.pager{display:flex;gap:12px;align-items:center;justify-content:center;padding:18px}
+#bulk{position:sticky;bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--deep);color:#fff;padding:12px 16px;border-radius:14px}#bulk select{width:auto;color:var(--ink)}#bulk .mini{color:#fff;text-decoration:underline}
+/* one name */
+.cols{display:grid;grid-template-columns:minmax(300px,5fr) minmax(0,7fr);gap:32px;align-items:start}.name .te{font-size:64px;line-height:1.35;color:var(--red);overflow-wrap:anywhere}
+.sec{border-top:2px solid var(--ink);padding:12px 0 22px}.sec>h2{margin-bottom:10px}.flds{display:grid;gap:14px}.two{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}.two .wide{grid-column:1/-1}
+.fld{display:grid;gap:4px;align-content:start}.fld>span,.fld>legend{font-weight:600;padding:0}.fld small{font-size:14px;color:var(--mute);line-height:1.4}fieldset{border:0;margin:0;padding:0}.yes{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}.pub{font-size:13px;font-weight:600;color:var(--ok);margin-left:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips label{display:flex;gap:7px;align-items:center;padding:7px 12px 4px;border-radius:10px;background:var(--soft);font-weight:600;min-height:40px}.chips input{width:18px;height:18px}
+.scr{display:grid;grid-template-columns:minmax(80px,auto) minmax(0,1fr);gap:8px 12px;align-items:center}
+.bar{position:sticky;bottom:0;padding:12px 0;background:var(--bg);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.song{border-radius:18px;background:var(--soft);padding:16px 18px;margin-bottom:16px}.song .topl{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.song .big{font:800 26px/1 "Baloo Tammudu 2",sans-serif;padding-top:8px}.song input:not([type=checkbox]),.song select,.song textarea{background:var(--bg)}.song audio{width:100%;margin-top:12px}.song details{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.song summary{font-weight:700;cursor:pointer;min-height:32px}.song details>.flds{margin-top:10px}.song .btn.alt{background:var(--bg)}.song .chips label{background:var(--bg)}
+.files{display:grid;gap:8px;margin-top:10px}.files>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.files>div>span:first-child{flex:1 1 180px}
+/* upload */
+.drop{display:grid;place-items:center;gap:10px;text-align:center;padding:clamp(28px,7vw,70px) 20px;border-radius:22px;background:var(--yel);color:var(--deep);border:4px dashed var(--deep)}.drop.over{background:#ffe07c}.drop h2{font:800 30px/1.2 "Baloo Tammudu 2",sans-serif}.prog{height:16px;border-radius:8px;background:var(--soft);overflow:hidden;margin:12px 0}.prog i{display:block;height:100%;background:var(--redbg);width:0}
+/* listening */
+.listen{max-width:760px;margin:auto;text-align:center;display:grid;gap:14px;justify-items:center}.listen .te{font-size:clamp(52px,12vw,96px);line-height:1.3;color:var(--red);overflow-wrap:anywhere}.listen audio{width:100%}.listen pre{white-space:pre-wrap;font:inherit;font-size:18px;margin:0;line-height:1.7}.listen .row .btn{min-width:150px;min-height:56px;font-size:18px}
+.card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;padding:16px 0;border-top:1px solid var(--line);align-items:center}.card .te{font-size:26px;line-height:1.5}
+.steps{list-style:none;padding:0;margin:14px 0;display:grid;gap:10px}.steps li{padding:12px 16px 8px;border-radius:12px;background:var(--soft)}
+.lst{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:8px 12px;align-items:center;margin:10px 0}.narrow{max-width:860px}.two2{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:26px 40px}
+dialog{border:0;border-radius:20px;padding:24px;width:min(640px,calc(100vw - 28px));max-height:calc(100dvh - 40px);overflow:auto;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}dialog form{display:grid;gap:14px}
+#toast{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:22px;max-width:min(560px,calc(100vw - 28px));padding:14px 18px 9px;border-radius:12px;background:var(--deep);color:#fff;font-weight:600;border:1px solid #ffffff4d}#toast.bad{background:var(--redbg)}
+.login{max-width:380px;margin:8vh auto;display:grid;gap:14px}.warn{padding:13px 16px 9px;border-radius:12px;background:var(--soft);font-weight:600;margin-bottom:16px}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}.find{grid-template-columns:repeat(3,minmax(0,1fr))}.find>:first-child{grid-column:1/-1}}
+@media(max-width:640px){#top{gap:4px 12px}#nav{order:3;flex-basis:100%}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.stack thead{display:none}.stack tr{display:grid;grid-template-columns:auto minmax(0,1fr);padding:10px 0;border-top:1px solid var(--line)}.stack td{border:0;padding:3px 8px}.stack td:first-child{grid-row:1/9}.card{grid-template-columns:minmax(0,1fr)}.find{grid-template-columns:minmax(0,1fr)}.name .te{font-size:50px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.btn.dk{background:var(--deep);color:#fff}
+.name .te{line-height:1.5;padding-top:.18em}.listen .te{line-height:1.5;padding-top:.12em}#pub{margin-left:auto}
+main:focus-visible{outline:none}
