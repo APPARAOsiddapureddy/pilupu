@@ -134,3 +134,10 @@ test('S3 never borrows keys from ~/.aws', async () => {
   const s = await openStorage({ S3_BUCKET: 'my-bucket', AWS_REGION: 'ap-south-1', AWS_ACCESS_KEY_ID: 'AKIAEXAMPLEEXAMPLE12', AWS_SECRET_ACCESS_KEY: 'x'.repeat(40) }, dir(), 'x'); assert.equal(s.kind, 's3');
   const l = await s.uploadLink('assets/abc-123456-x.png', 'image/png'); assert.match(l.url, /^https:\/\/my-bucket\.s3\.ap-south-1\.amazonaws\.com\/assets\/abc-123456-x\.png\?.*X-Amz-Credential=AKIAEXAMPLEEXAMPLE12.*X-Amz-Expires=3600/); assert.match(l.url, /X-Amz-SignedHeaders=content-type%3Bhost|X-Amz-SignedHeaders=content-type;host/);
 });
+
+test('on Vercel the S3_* keys open our bucket, and the AWS_* keys that Neon adds are never used for it', async () => {
+  const { openStorage } = await import('../lib/storage.js'), neon = { VERCEL: '1', DATABASE_URL: 'x', AWS_ENDPOINT_URL_S3: 'https://neon.example', AWS_REGION: 'ap-southeast-1', AWS_ACCESS_KEY_ID: 'NEONKEYNEONKEY00000', AWS_SECRET_ACCESS_KEY: 'n'.repeat(40) };
+  await assert.rejects(openStorage({ ...neon, S3_BUCKET: 'my-bucket' }, '', ''), /S3_ACCESS_KEY_ID/);
+  const s = await openStorage({ ...neon, S3_BUCKET: 'my-bucket', S3_REGION: 'ap-south-1', S3_ACCESS_KEY_ID: 'OURKEYOURKEY00000000', S3_SECRET_ACCESS_KEY: 'o'.repeat(40) }, '', ''), l = await s.uploadLink('assets/abc-123456-x.png', 'image/png');
+  assert.match(l.url, /^https:\/\/my-bucket\.s3\.ap-south-1\.amazonaws\.com\/assets\//); assert.match(l.url, /X-Amz-Credential=OURKEYOURKEY00000000/); assert.equal((await openStorage(neon, '', '')).kind, 'none');
+});
