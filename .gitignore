@@ -1,0 +1,5 @@
+.DS_Store
+_to_delete/
+# Songs live in S3, builds in Play Console
+*.apk
+*.aab
