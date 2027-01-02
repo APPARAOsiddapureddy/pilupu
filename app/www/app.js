@@ -1,5 +1,6 @@
 // Pilupu Android app screens. Runs inside the app; "Native" is the Kotlin bridge (see Bridge.kt).
-// names.json: [no, name, telugu, voice, style, secondsA, secondsB, otherSpellings]; songs.json: numbers whose real songs are in this build.
+// The names and songs come from the CMS: /data/catalog.json, kept fresh by Songs.kt. Before the first list arrives, names.json is used, and only the songs that build.sh found in songs/ can play (songs.json):
+// [no, name, telugu, voice, style, secondsA, secondsB, otherSpellings].
 {
 if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function (...n) { while (this.firstChild) this.removeChild(this.firstChild); this.append(...n) }; // WebView before 86
 const N = window.Native || window.FakeNative;
@@ -18,7 +19,7 @@ const T = (en, te) => me.lang === 'te' ? te : en;
 const rows = () => me.rows;
 
 /* ---------- names and search ---------- */
-let names = [], real = new Set(), index = new Map();
+let names = [], index = new Map();
 const latin = s => s.toLowerCase().replace(/[^a-z\u0c00-\u0c7f ]/g, ' ').replace(/\s+/g, ' ').trim();
 const clean = s => latin(s).split(' ').filter(w => w && w !== 'garu' && w !== 'గారు' && (w.length > 1 || /[\u0c00-\u0c7f]/.test(w))).join(' '); // drops "garu" and initials
 const same = s => clean(s).replace(/ /g, '').replace(/aa+/g, 'a').replace(/ee+/g, 'i').replace(/oo+/g, 'u').replace(/w/g, 'v').replace(/([a-z])\1+/g, '$1');
@@ -45,13 +46,13 @@ const nice = q => clean(q).split(' ').map(w => w[0].toUpperCase() + w.slice(1)).
 
 /* ---------- sound (played by the phone's own player) ---------- */
 let now = null; // {id, no, v, len}
-const song = (n, v) => real.has(n.no) ? 'songs/' + String(n.no).padStart(4, '0') + 'ab'[v] + '.mp3' : 'songs/beat-' + (n.style === 'K' ? 'folk' : 'dance') + '-' + 'ab'[v] + '.mp3';
+const song = (n, v) => n.songs[v].file, online = f => f.startsWith('online:'), tag = (n, v) => (n.songs[v] || n.songs[0]).v;
 function stop() { if (now) { now = null; N.stop(); paint() } }
-function play(n, v, loop) { const id = n.no + '-' + v, was = now && now.id; stop(); if (was === id && !loop) return; now = { id, no: n.no, v, len: n.len[v] }; if (!me.played) { me.played = true; save() } N.play(song(n, v), !!loop); paint() }
+function play(n, v, loop) { const id = n.no + '-' + v, was = now && now.id; stop(); if (was === id && !loop) return; now = { id, no: n.no, v, wait: online(song(n, v)) }; if (!me.played) { me.played = true; save() } N.play(song(n, v), !!loop); paint() }
 setInterval(() => { if (!now || !cur || now.no !== cur.no) return; const b = $('trk-' + now.v), p = JSON.parse(N.pos()); if (b && p[1] > 0) b.style.width = Math.min(100, p[0] / p[1] * 100) + '%' }, 250);
 function paint() {
-  for (const b of all('.pb[data-id]')) { const on = !!now && now.id === b.dataset.id; b.classList.toggle('on', on); b.replaceChildren(icon(on ? 'pause' : 'play', 1)); b.setAttribute('aria-label', (on ? 'Pause ' : 'Play ') + b.dataset.n) }
-  const here = !!now && !!cur && now.no === cur.no; $('fstage').classList.toggle('playing', here); for (const v of [0, 1]) if ($('trk-' + v) && !(here && now.v === v)) $('trk-' + v).style.width = 0;
+  for (const b of all('.pb[data-id]')) { const on = !!now && now.id === b.dataset.id; b.classList.toggle('on', on); b.classList.toggle('wait', on && now.wait); b.replaceChildren(icon(on ? 'pause' : 'play', 1)); b.setAttribute('aria-label', (on ? 'Pause ' : 'Play ') + b.dataset.n) }
+  const here = !!now && !now.wait && !!cur && now.no === cur.no; $('fstage').classList.toggle('playing', here); if (cur) for (const v of cur.songs.keys()) if ($('trk-' + v) && !(here && now.v === v)) $('trk-' + v).style.width = 0;
 }
 function pb(n, v = 0) { const b = el('button', 'pb'); b.type = 'button'; b.dataset.id = n.no + '-' + v; b.dataset.n = n.en; b.onclick = e => { e.stopPropagation(); play(n, v) }; return b }
 
@@ -61,7 +62,7 @@ function show(id, back) { if (!back && scr !== id) trail.push(scr); if (id === '
 function goBack() { stop(); const p = trail.pop() || (me.name ? 's-home' : 's-in'); if (p === 's-home') home(); else show(p, 1) }
 let tt; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 4500) }
 const when = t => new Date(t).toLocaleString(me.lang === 'te' ? 'te-IN' : 'en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-function nameRow(n) { const d = el('div', 'nm'), b = el('button'); b.append(el('b', '', n.te), el('span', '', n.en)); b.onclick = () => found(n); d.append(b, pb(n)); return d }
+function nameRow(n) { const d = el('div', 'nm'), b = el('button'); b.append(el('b', '', n.te), el('span', '', n.songs.length ? n.en : n.en + T(' · coming soon', ' · త్వరలో వస్తుంది'))); b.onclick = () => found(n); d.append(b); if (n.songs.length) d.append(pb(n)); return d }
 function askRow(q) { const k = keyOf(q); if (me.mine.includes(k) && rows()[k]) return reqRow(k); const b = el('button', 'ask'); b.append(el('span', '', T(`“${nice(q)}” is not here yet. Get it in 24 hours`, `“${nice(q)}” ఇంకా లేదు. 24 గంటల్లో పొందండి`)), icon('go')); b.onclick = () => missing(q); return b }
 function home() { show('s-home'); list() }
 function list() {
@@ -75,25 +76,25 @@ function list() {
     if (!isName(q) && !l.length) out.push(el('p', 'msg', T('Please type a name.', 'దయచేసి ఒక పేరు టైప్ చేయండి.')));
   } else {
     const mine = find(me.name);
-    if (mine) { const c = el('div', 'card'), b = el('button', 't'); b.style.textAlign = 'left'; b.append(el('small', '', T('Your ringtone', 'మీ రింగ్‌టోన్')), el('div', 'big', mine.te), el('small', '', mine.en)); b.onclick = () => found(mine); c.append(b, pb(mine)); out.push(c) }
+    if (mine) { const c = el('div', 'card'), b = el('button', 't'); b.style.textAlign = 'left'; b.append(el('small', '', T('Your ringtone', 'మీ రింగ్‌టోన్')), el('div', 'big', mine.te), el('small', '', mine.en)); b.onclick = () => found(mine); c.append(b); if (mine.songs.length) c.append(pb(mine)); out.push(c) }
     else if (isName(me.name) && !me.mine.includes(keyOf(me.name))) out.push(askRow(me.name));
     const open = me.mine.filter(k => rows()[k] && rows()[k].status !== 'ready');
     if (open.length) out.push(el('div', 'lh', T('Being made for you', 'మీ కోసం తయారవుతోంది')), ...open.map(reqRow));
-    out.push(el('div', 'lh', T('Popular names', 'ఎక్కువగా వెతికే పేర్లు')), ...names.filter(n => n !== mine).slice(0, 10).map(nameRow));
+    out.push(el('div', 'lh', T('Popular names', 'ఎక్కువగా వెతికే పేర్లు')), ...names.filter(n => n !== mine && n.songs.length).slice(0, 10).map(nameRow));
   }
   $('home-body').replaceChildren(...out); paint();
 }
 const reqRow = k => { const r = rows()[k], b = el('button', 'set'), s = el('span'), late = r.due < Date.now(); s.append(el('b', '', r.te || r.name), el('div', 'small', r.status === 'ready' ? T('Ready to play', 'రెడీ') : late ? T('We need a little more time', 'ఇంకొంచెం సమయం కావాలి') : T('Ready by ', 'రెడీ అయ్యే సమయం: ') + when(r.due))); b.append(s, icon('go')); b.onclick = () => r.status === 'ready' ? found(find(r.name)) : requested(k); return b };
 function found(n) {
-  if (!n) return; if (cur !== n) { stop(); ver = 0 } cur = n; $('f-te').textContent = n.te; $('f-en').textContent = n.en;
-  $('vers').replaceChildren(...[0, 1].map(v => { const d = el('div', 'ver'), t = el('button', 'tx'), k = el('div', 'trk'), i = el('i'), p = pb(n, v); i.id = 'trk-' + v; k.append(i); t.append(el('b', '', T('Version ', 'వెర్షన్ ') + 'AB'[v]), k); d.id = 'ver-' + v; const go = p.onclick; p.onclick = e => { pick(v); go(e) }; t.onclick = () => pick(v); d.append(p, t, el('span', 'small', (real.has(n.no) ? Math.round(n.len[v]) : 30) + ' s')); return d }));
-  $('f-note').textContent = real.has(n.no) ? '' : T('Test build: this name plays stand-in music. Its real song is not in this build.', 'టెస్ట్ బిల్డ్: ఈ పేరుకు ఇప్పుడు తాత్కాలిక మ్యూజిక్ వస్తుంది.'); $('f-note').hidden = real.has(n.no);
-  show('s-found'); pick(ver); paint();
+  if (!n) return; if (cur !== n) { stop(); ver = me.set && me.set.no === n.no && n.songs[me.set.v] ? me.set.v : 0 } cur = n; $('f-te').textContent = n.te; $('f-en').textContent = n.en;
+  $('vers').replaceChildren(...n.songs.map((s, v) => { const d = el('div', 'ver'), t = el('button', 'tx'), k = el('div', 'trk'), i = el('i'), p = pb(n, v); i.id = 'trk-' + v; k.append(i); t.append(el('b', '', T('Version ', 'వెర్షన్ ') + s.v), k); d.id = 'ver-' + v; const go = p.onclick; p.onclick = e => { pick(v); go(e) }; t.onclick = () => pick(v); d.append(p, t, el('span', 'small', Math.round(s.sec) + ' s')); return d }));
+  const on = n.songs.length > 0; $('f-note').textContent = on ? '' : T('We have sung this name. Its song comes online soon and will then play here by itself.', 'ఈ పేరు పాట రెడీగా ఉంది. త్వరలో ఆన్‌లైన్‌లోకి వస్తుంది, అప్పుడు దానంతట అదే ఇక్కడ వినిపిస్తుంది.'); $('f-note').hidden = on; $('b-set').hidden = $('b-wa').hidden = !on;
+  show('s-found'); if (on) pick(ver); paint();
 }
-function pick(v) { ver = v; for (const x of [0, 1]) { $('ver-' + x).classList.toggle('sel', x === v) } setBtn() }
+function pick(v) { ver = v; for (const x of cur.songs.keys()) $('ver-' + x).classList.toggle('sel', x === v); const f = song(cur, v); if (online(f)) N.fetch(f); setBtn() }
 const isSet = () => cur && me.set && me.set.no === cur.no && me.set.v === ver;
-const setBtn = () => $('b-set').replaceChildren(...(isSet() ? [icon('ok'), T('This is your ringtone. Test a call', 'ఇదే మీ రింగ్‌టోన్. టెస్ట్ కాల్ చేయండి')] : [T(`Set version ${'AB'[ver]} as ringtone`, `వెర్షన్ ${'AB'[ver]} ను రింగ్‌టోన్‌గా పెట్టండి`)]));
-function missing(q) { stop(); const k = keyOf(q); if (me.mine.includes(k) && rows()[k]) return requested(k); miss = q; $('m-name').textContent = nice(q); const c = close(q); $('m-close').replaceChildren(...(c.length ? [el('div', 'lh', T('Close names you can play now', 'ఇప్పుడే వినగలిగే దగ్గరి పేర్లు')), ...c.map(nameRow)] : [])); show('s-miss'); paint() }
+const setBtn = () => $('b-set').replaceChildren(...(isSet() ? [icon('ok'), T('This is your ringtone. Test a call', 'ఇదే మీ రింగ్‌టోన్. టెస్ట్ కాల్ చేయండి')] : [T(`Set version ${tag(cur, ver)} as ringtone`, `వెర్షన్ ${tag(cur, ver)} ను రింగ్‌టోన్‌గా పెట్టండి`)]));
+function missing(q) { stop(); const k = keyOf(q); if (me.mine.includes(k) && rows()[k]) return requested(k); miss = q; $('m-name').textContent = nice(q); const c = close(q).filter(n => n.songs.length); $('m-close').replaceChildren(...(c.length ? [el('div', 'lh', T('Close names you can play now', 'ఇప్పుడే వినగలిగే దగ్గరి పేర్లు')), ...c.map(nameRow)] : [])); show('s-miss'); paint() }
 function requested(k) { const r = rows()[k]; if (!r) return; rk = k; $('r-name').textContent = r.te || r.name; $('r-due').textContent = when(r.due); $('r-te').value = r.te || ''; voice(r.voice || ''); tell(); show('s-req'); trail = ['s-home'] }
 const tell = () => { $('r-tell').textContent = me.noti ? T('We will send you a notification.', 'మీకు నోటిఫికేషన్ పంపిస్తాం.') : T('Notifications are off, so check back here.', 'నోటిఫికేషన్లు ఆఫ్‌లో ఉన్నాయి. ఇక్కడే చూడండి.'); $('r-allow').hidden = me.noti };
 let vc = ''; const voice = v => { vc = v; $('r-f').setAttribute('aria-pressed', v === 'F'); $('r-m').setAttribute('aria-pressed', v === 'M') };
@@ -103,13 +104,15 @@ function lang() { document.documentElement.lang = me.lang; for (const e of all('
 /* ---------- set as ringtone ---------- */
 const closeSheet = () => $('veil').hidden = true;
 function sheet(title, text, btns) { $('sheet').replaceChildren(el('h2', '', title), el('p', '', text), ...btns.map(([t, f, c]) => { const b = el('button', 'btn ' + (c || ''), t); b.onclick = f; return b })); $('veil').hidden = false }
-const doSet = () => { closeSheet(); N.setRingtone(song(cur, ver), `Pilupu ${cur.en} ${'AB'[ver]}`) };
+const doSet = () => { closeSheet(); N.setRingtone(song(cur, ver), `Pilupu ${cur.en} ${tag(cur, ver)}`) };
 function onSet(r) {
   if (r.ok) { me.set = { no: cur.no, v: ver, en: cur.en }; save(); setBtn(); return sheet(T('Done', 'అయిపోయింది'), T(`${cur.en} is now this phone’s ringtone.`, `ఇప్పుడు ఈ ఫోన్ రింగ్‌టోన్ ${cur.te}.`), [[T('Try a test call', 'టెస్ట్ కాల్ చేయండి'), call], [T('Close', 'మూసేయండి'), closeSheet, 'alt']]) }
   if (r.why === 'denied') return toast(T('Permission was not given, so the ringtone did not change.', 'అనుమతి ఇవ్వలేదు, అందుకే రింగ్‌టోన్ మారలేదు.'));
-  if (r.saved) return sheet(T('One more step', 'ఇంకొక్క స్టెప్'), T(`This phone wants you to pick it yourself. In Sound settings, open Ringtone and choose “Pilupu ${cur.en} ${'AB'[ver]}”.`, `ఈ ఫోన్‌లో మీరే ఎంచుకోవాలి. Sound settings లో Ringtone తెరిచి “Pilupu ${cur.en} ${'AB'[ver]}” ఎంచుకోండి.`), [[T('Open sound settings', 'Sound settings తెరవండి'), () => { closeSheet(); N.soundSettings() }], [T('Close', 'మూసేయండి'), closeSheet, 'alt']]);
+  if (r.why === 'offline') return noNet();
+  if (r.saved) return sheet(T('One more step', 'ఇంకొక్క స్టెప్'), T(`This phone wants you to pick it yourself. In Sound settings, open Ringtone and choose “Pilupu ${cur.en} ${tag(cur, ver)}”.`, `ఈ ఫోన్‌లో మీరే ఎంచుకోవాలి. Sound settings లో Ringtone తెరిచి “Pilupu ${cur.en} ${tag(cur, ver)}” ఎంచుకోండి.`), [[T('Open sound settings', 'Sound settings తెరవండి'), () => { closeSheet(); N.soundSettings() }], [T('Close', 'మూసేయండి'), closeSheet, 'alt']]);
   toast(T('The ringtone could not be saved. Please send us feedback from Settings.', 'రింగ్‌టోన్ సేవ్ అవ్వలేదు. Settings నుండి మాకు చెప్పండి.'));
 }
+const noNet = () => toast(T('No internet. Please check your connection and try again.', 'ఇంటర్నెట్ లేదు. కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి.'));
 function call() { closeSheet(); show('s-call'); play(cur, ver, true) }
 
 /* ---------- missing names ---------- */
@@ -119,16 +122,16 @@ function ask(q) {
   const k = keyOf(q), t = Date.now(); me.rows[k] = { name: nice(q), te: /[\u0c00-\u0c7f]/.test(q) ? clean(q) : '', voice: '', asked: t, due: t + DAY, status: 'waiting' };
   if (!me.mine.includes(k)) me.mine.push(k); save(); N.watch(k, t + DAY); $('q').value = ''; requested(k);
 }
-// a newer build can bring a requested name: then the request is done
+// a newer list can bring a requested name: then the request is done
 function settle() { let ch = false; for (const k of open()) if (index.get(clean(rows()[k].name)) || (rows()[k].te && index.get(clean(rows()[k].te)))) { rows()[k].status = 'ready'; ch = true } if (ch) save() }
 
 /* ---------- phone events ---------- */
 const go = to => { if (!me.name) return; closeSheet(); stop(); if (to === 'search') { $('q').value = ''; home(); $('q').focus() } else if (to === 'profile') profile(); else if (to && to.startsWith('name:')) { const n = find(to.slice(5)); n ? found(n) : home() } };
 window.onNative = (ev, a) => ({
-  ended() { if (now) { now = null; paint() } },
+  ended() { if (now) { now = null; paint() } }, playing() { if (now && now.wait) { now.wait = false; paint() } }, offline() { noNet() }, catalog() { busy = load(true) },
   account() { if (a) { me.mail = a; const g = a.split('@')[0].split(/[^a-zA-Z]+/)[0]; if (g.length > 2 && g.length < 14) $('demo-name').value = g[0].toUpperCase() + g.slice(1).toLowerCase() } $('d-mail').textContent = a || ''; if (a) show('s-demo'); else { $('b-skip').hidden = false; toast(T('No Google account was chosen.', 'Google అకౌంట్ ఎంచుకోలేదు.')) } },
   noti() { me.noti = a.on; save(); $('set-noti').setAttribute('aria-checked', a.on); if (scr === 's-noti') home(); if (scr === 's-req') tell(); if (a.on) toast(T('Notifications are on.', 'నోటిఫికేషన్లు ఆన్ అయ్యాయి.')) },
-  set() { onSet(a) }, open() { go(a) },
+  set() { onSet(a) }, open() { busy.then(() => go(a)) },
   insets() { const s = document.documentElement.style; s.setProperty('--st', a[0] + 'px'); s.setProperty('--nb', a[1] + 'px') }
 })[ev]();
 window.onBack = () => { if (!$('veil').hidden) { closeSheet(); return true } if (scr === 's-call') { endCall(); return true } if (scr === 's-home' && $('q').value) { $('q').value = ''; list(); return true } if (scr === 's-home' || scr === 's-in') return false; if (scr === 's-noti') return true; goBack(); return true };
@@ -160,8 +163,23 @@ for (const b of all('[data-go]')) b.onclick = () => show(b.dataset.go); for (con
 /* ---------- start ---------- */
 $('ver').textContent = `Pilupu ${info.version}, test build`;
 lang(); show(me.name ? 's-home' : 's-in', 1);
-Promise.all(['names.json', 'songs.json'].map(f => fetch(f).then(r => r.json()))).then(([a, b]) => {
-  names = a.map(r => ({ no: r[0], en: r[1], te: r[2], voice: r[3], style: r[4], len: [r[5], r[6]], alt: r[7] })); real = new Set(b); build(); settle();
-  if (me.name) { if (me.noti && !info.notiOn) { me.noti = false; save(); lang() } home() } N.ready();
-});
+if (me.set && typeof me.set.no === 'number') { me.set.no = 'N' + String(me.set.no).padStart(4, '0'); save() } // version 0.2 kept plain numbers
+const day = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) };
+const mine = s => s.files && s.files.play && (s.use || 'ringtone') === 'ringtone' && (s.access || 'free') === 'free' && !(s.from && s.from > day()) && !(s.until && s.until < day()); // the app leaves out what it does not know
+const fromCms = c => c.names.map(n => ({ no: n.id, en: n.name, te: (n.scripts && n.scripts.te) || n.name, alt: n.spellings || [], songs: n.songs.filter(mine).map(s => ({ v: s.version, file: 'online:' + s.files.play.key, sec: s.files.play.seconds || s.seconds || 30 })) })).filter(n => n.songs.length);
+const fromBuild = (a, have) => a.map(r => { const no = String(r[0]).padStart(4, '0'); return { no: 'N' + no, en: r[1], te: r[2], alt: r[7], songs: ['a', 'b'].filter(v => have.includes(no + v)).map(v => ({ v: v.toUpperCase(), file: `songs/${no}${v}.mp3`, sec: r[v === 'a' ? 5 : 6] })) } });
+const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false };
+function update(s) { if (s && s.min_version && older(info.version, s.min_version)) sheet(T('Please update Pilupu', 'Pilupu ను అప్‌డేట్ చేయండి'), s.update_text || T('This version is too old for the newest songs.', 'కొత్త పాటల కోసం కొత్త వెర్షన్ కావాలి.'), [[T('Update', 'అప్‌డేట్'), () => N.store()], [T('Later', 'తర్వాత'), closeSheet, 'alt']]) }
+/** [again]: a newer list came while the app is open. What is on the screen stays; the home list is drawn again. */
+let busy = Promise.resolve();
+async function load(again) {
+  let a = [], s = null;
+  try { const r = await fetch('/data/catalog.json'); if (r.ok) { const c = await r.json(); a = fromCms(c); s = c.settings } } catch {}
+  if (!a.length) { if (again) return; a = fromBuild(await (await fetch('names.json')).json(), await (await fetch('songs.json')).json()) }
+  names = a; index = new Map(); build(); settle();
+  if (again) { if (scr === 's-home') list(); else if (cur && ['s-found', 's-call'].includes(scr) && !now) { const n = names.find(x => x.no === cur.no); if (n && scr === 's-found') { const v = Math.max(0, Math.min(ver, n.songs.length - 1)); cur = n; trail.pop(); scr = ''; found(n); if (n.songs.length) pick(v) } } }
+  else { if (me.name) { if (me.noti && !info.notiOn) { me.noti = false; save(); lang() } home() } N.ready() }
+  update(s);
+}
+load();
 }
