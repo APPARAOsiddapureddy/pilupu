@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -27,6 +28,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.IOException
 import kotlin.concurrent.thread
 
 /** One screen: the app's pages (assets/www) in a WebView, with the phone's own features behind [Bridge]. */
@@ -37,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private var toSet: Pair<String, String>? = null // song and title waiting for "modify system settings"
     private var asked = false
     private var ready = false
+    private var shown = "" // the version of the names list on the page; NoteWorker can save a newer one while the app is open
     private var toOpen: String? = null
     private var bars = JSONArray(listOf(0, 0))
 
@@ -56,12 +60,14 @@ class MainActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
-        val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        val assets = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/data/") { p -> val f = Songs.list(this); if (p == "catalog.json" && f.exists()) WebResourceResponse("application/json", "utf-8", f.inputStream()) else WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0))) }.build()
         web = WebView(this).apply {
             setBackgroundColor(getColor(R.color.window))
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            settings.blockNetworkLoads = true // the pages come from the app itself; only Songs.kt uses the internet
             settings.textZoom = 100
             isVerticalScrollBarEnabled = false
             overScrollMode = WebView.OVER_SCROLL_NEVER
@@ -94,23 +100,39 @@ class MainActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this) { web.evaluateJavascript("window.onBack ? window.onBack() : false") { if (it != "true") moveTaskToBack(true) } }
         toOpen = intent.getStringExtra("open")
+        shown = Store.get(this).getString("catalog", "")!!
         web.loadUrl("https://$HOST/assets/www/index.html")
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); intent.getStringExtra("open")?.let { toOpen = it; if (ready) openNow() } }
-    override fun onPause() { super.onPause(); if (player.playing) { player.stop(); js("ended") } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); intent.getStringExtra("open")?.let { toOpen = it; if (ready) { newList(); openNow() } } }
+    override fun onPause() { super.onPause(); if (want != null) { stopSong(); js("ended") } }
     override fun onDestroy() { player.stop(); web.destroy(); super.onDestroy() }
     override fun onResume() {
         super.onResume()
+        val t = SystemClock.elapsedRealtime()
+        if (t - lastSync > 10 * 60_000) { lastSync = t; thread { if (!Songs.sync(this) && !Songs.list(this).exists()) lastSync = -600_000L; ui { newList() } } } else newList() // without a list yet, try again at the next opening
         if (asked) { asked = false; if (Settings.System.canWrite(this)) setNow() else { toSet = null; onSet(false, false, "denied") } }
     }
 
     fun ui(f: () -> Unit) { main.post(f) }
+
+    private var want: Any? = null // the song that should play now: a download that finishes after Stop must stay silent
+    fun playSong(song: String, loop: Boolean) = ui {
+        player.stop(); val me = Any(); want = me
+        if (!song.startsWith(Songs.ONLINE)) { player.play(song, null, loop); js("playing") }
+        else thread {
+            val f = runCatching { Songs.file(this, song) }.getOrNull()
+            ui { if (want === me) if (f != null) { player.play(song, f, loop); js("playing") } else { want = null; js("ended"); noInternet() } }
+        }
+    }
+    fun stopSong() { want = null; player.stop() }
+    fun noInternet() = js("offline")
     private fun js(event: String, arg: Any? = null) = ui {
         val a = when (arg) { null -> "null"; is String -> JSONObject.quote(arg); else -> arg.toString() }
         web.evaluateJavascript("window.onNative && window.onNative('$event', $a)", null)
     }
     fun pageReady() = ui { ready = true; openNow() }
+    private fun newList() { val v = Store.get(this).getString("catalog", "")!!; if (v != shown) { shown = v; js("catalog") } }
     private fun openNow() { toOpen?.let { js("open", it) }; toOpen = null; intent.removeExtra("open") }
 
     val dark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -136,14 +158,16 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return storage.launch(STORAGE)
         toSet = null
         thread {
-            val uri = runCatching { Ringtones.save(this, song, title) }.getOrNull()
-            onSet(uri != null && Ringtones.use(this, uri), uri != null, "")
+            val r = runCatching { Ringtones.save(this, song, title) }
+            val uri = r.getOrNull()
+            onSet(uri != null && Ringtones.use(this, uri), uri != null, if (r.exceptionOrNull() is IOException) "offline" else "")
         }
     }
     private fun onSet(ok: Boolean, saved: Boolean, why: String) = js("set", JSONObject().put("ok", ok).put("saved", saved).put("why", why))
 
     companion object {
         private var lastRestart = -60_000L
+        private var lastSync = -600_000L
         const val HOST = "appassets.androidplatform.net"
         const val NOTI = "android.permission.POST_NOTIFICATIONS"
         const val STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
