@@ -11,8 +11,13 @@ export function openAuth(core, env) {
   const check = pw => { if (String(pw || '').length < 10) throw new Oops('Use a password of 10 or more characters.') };
   const first = mail(env.ADMIN_EMAIL);
   return {
-    /** Makes the first owner. Returns false when there is nobody who could sign in. */
-    setup() { if (first && ![...core.users.values()].some(u => u.role === 'owner')) { check(env.ADMIN_PASSWORD); put({ email: first, role: 'owner', pass: hash(env.ADMIN_PASSWORD), sessions: {}, on: true }) } return core.users.size > 0 },
+    /** Makes the first owner. Later, a new ADMIN_PASSWORD in the settings resets that owner's password (`env` remembers the one used last, so a password changed on the Team page stays). False when nobody could sign in. */
+    setup() {
+      const pw = env.ADMIN_PASSWORD, u = core.users.get(first), h = () => { const pass = hash(pw); return { pass, env: pass } };
+      if (first && ![...core.users.values()].some(u => u.role === 'owner')) { check(pw); put({ email: first, role: 'owner', ...h(), sessions: {}, on: true }) }
+      else if (u?.role === 'owner' && String(pw || '').length >= 10) { if (!good(pw, u.env || u.pass)) { put({ ...u, ...h(), sessions: {}, on: true }); core.log_(first, 'Password reset with ADMIN_PASSWORD') } else if (!u.env) put({ ...u, env: u.pass }) }
+      return core.users.size > 0;
+    },
     /** Says who it is when the password is right. */
     knows(email, pw) { const u = core.users.get(mail(email)), ok = good(String(pw || ''), u?.pass || DUMMY); if (!u || !u.on || !ok) throw new Oops('Wrong email or password.', 401); return u.email },
     open(email) { const u = core.users.get(email), now = Date.now(); if (!u?.on) throw new Oops('Wrong email or password.', 401); const token = crypto.randomBytes(32).toString('hex'), sessions = Object.fromEntries(Object.entries(u.sessions).filter(([, t]) => t > now).slice(-9)); sessions[sha(token)] = now + WEEK; put({ ...u, sessions }); return { token, email, role: u.role } },
@@ -23,7 +28,7 @@ export function openAuth(core, env) {
       email = mail(email); if (!/^\S+@\S+\.\S+$/.test(email)) throw new Oops('Type a full email address.'); if (!['owner', 'editor', 'checker'].includes(role)) throw new Oops('Choose a role.');
       const old = core.users.get(email); if (!old || password) check(password);
       if (old?.role === 'owner' && (role !== 'owner' || !on) && [...core.users.values()].filter(u => u.role === 'owner' && u.on).length < 2) throw new Oops('The CMS needs at least one owner.');
-      put({ email, role, on: !!on, pass: password ? hash(password) : old.pass, sessions: password || !on ? {} : old.sessions }); core.log_(by, `Saved team member ${email} (${role})`);
+      put({ email, role, on: !!on, pass: password ? hash(password) : old.pass, ...(old?.env && { env: old.env }), sessions: password || !on ? {} : old.sessions }); core.log_(by, `Saved team member ${email} (${role})`);
     },
   };
 }
